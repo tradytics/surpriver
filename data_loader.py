@@ -6,7 +6,6 @@ import json
 import math
 import pickle
 import random
-import requests
 import collections
 import numpy as np
 from os import walk
@@ -15,10 +14,8 @@ import yfinance as yf
 import datetime as dt
 from tqdm import tqdm
 from scipy.stats import linregress
-from datetime import datetime, timedelta
 from feature_generator import TAEngine
 import warnings
-from binance.client import Client
 
 warnings.filterwarnings("ignore")
 
@@ -52,8 +49,11 @@ class DataEngine:
 		# Data length
 		self.stock_data_length = []
 		
-		# Create an instance of the Binance Client with no api key and no secret (api key and secret not required for the functionality needed for this script)
-		self.binance_client = Client("","")
+		if self.DATA_SOURCE == 'binance':
+			if self.DATA_GRANULARITY_MINUTES == 10:
+				raise ValueError("Binance does not offer 10-minute candles. Use 5 or 15 minutes.")
+			from binance.client import Client
+			self.binance_client = Client()
 
 	def load_stocks_from_file(self):
 		"""
@@ -69,10 +69,7 @@ class DataEngine:
 		self.stocks_list = stocks_list
 
 	def get_most_frequent_key(self, input_list):
-		counter = collections.Counter(input_list)
-		counter_keys = list(counter.keys())
-		frequent_key = counter_keys[0]
-		return frequent_key
+		return collections.Counter(input_list).most_common(1)[0][0]
 
 	def get_data(self, symbol):
 		"""
@@ -86,10 +83,10 @@ class DataEngine:
 			period = "30d"
 
 		try:
-			# get crytpo price from Binance
+			# get crypto prices from Binance
 			if(self.DATA_SOURCE == 'binance'):
 				# Binance clients doesn't like 60m as an interval
-				if(self.DATA_GRANULARITY_MINUTES == 60):
+				if self.DATA_GRANULARITY_MINUTES == 60:
 					interval = '1h'
 				else:
 					interval = str(self.DATA_GRANULARITY_MINUTES) + "m"
@@ -106,45 +103,17 @@ class DataEngine:
 				stock_prices['Low'] = stock_prices['Low'].astype(float)
 				stock_prices['Close'] = stock_prices['Close'].astype(float)
 				stock_prices['Volume'] = stock_prices['Volume'].astype(float)
-			# get stock prices from Tradytics Public API (https://tradytics.com/docs)
-			elif(self.DATA_SOURCE == 'tradytics'):
-				api_key = os.environ.get("TRADYTICS_API_KEY")
-				if not api_key:
-					raise ValueError("Set TRADYTICS_API_KEY to use --data_source tradytics (free key at https://tradytics.com/developer/keys)")
-				tf_map = {1: "1m", 5: "5m", 10: "5m", 15: "15m", 30: "30m", 60: "1h"}
-				timeframe = tf_map.get(self.DATA_GRANULARITY_MINUTES, "15m")
-				lookback_days = 7 if self.DATA_GRANULARITY_MINUTES == 1 else 30
-				start_date = (datetime.utcnow() - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
-				resp = requests.get(
-					"https://tradytics.com/api/public/v1/stocks/bars",
-					params={"symbol": symbol.upper(), "timeframe": timeframe, "from": start_date, "limit": 5000, "apiKey": api_key},
-					headers={"Accept": "application/json", "User-Agent": "tradytics-surpriver"},
-					timeout=30,
-				)
-				resp.raise_for_status()
-				rows = resp.json().get("data") or []
-				if len(rows) == 0:
-					return [], [], True
-				stock_prices = pd.DataFrame([
-					{
-						"Datetime": r.get("time"),
-						"Open": float(r.get("open", 0)),
-						"High": float(r.get("high", 0)),
-						"Low": float(r.get("low", 0)),
-						"Close": float(r.get("close", 0)),
-						"Volume": float(r.get("volume") or 0),
-					}
-					for r in rows
-				])
-			# get stock prices from yahoo finance
 			else:
-				stock_prices = yf.download(
-								tickers = symbol,
-								period = period,
-								interval = str(self.DATA_GRANULARITY_MINUTES) + "m",
-								auto_adjust = False,
-								progress=False)
-			stock_prices = stock_prices.reset_index()
+				interval = '5m' if self.DATA_GRANULARITY_MINUTES == 10 else f"{self.DATA_GRANULARITY_MINUTES}m"
+				stock_prices = yf.download(symbol, period=period, interval=interval,
+				                           auto_adjust=False, progress=False, multi_level_index=False)
+				if stock_prices.empty:
+					return [], [], True
+				if self.DATA_GRANULARITY_MINUTES == 10:
+					stock_prices = stock_prices.resample('10min').agg({
+						'Open': 'first', 'High': 'max', 'Low': 'min', 'Close': 'last', 'Volume': 'sum'
+					}).dropna()
+				stock_prices = stock_prices.reset_index()
 			stock_prices = stock_prices[['Datetime','Open', 'High', 'Low', 'Close', 'Volume']]
 			data_length = len(stock_prices.values.tolist())
 			self.stock_data_length.append(data_length)
@@ -172,7 +141,8 @@ class DataEngine:
 
 			if len(stock_prices.values.tolist()) == 0:
 				return [], [], True
-		except:
+		except Exception as error:
+			print(f"{symbol}: {error}", file=sys.stderr)
 			return [], [], True
 
 		return historical_prices, future_prices_list, False
@@ -275,8 +245,9 @@ class DataEngine:
 		Remove bad data i.e data that had some errors while scraping or feature generation
 		"""
 		length_dictionary = collections.Counter([len(feature) for feature in features])
-		length_dictionary = list(length_dictionary.keys())
-		most_common_length = length_dictionary[0]
+		if not length_dictionary:
+			raise ValueError("No usable data. Check your symbols, data source and filters.")
+		most_common_length = length_dictionary.most_common(1)[0][0]
 
 		filtered_features, filtered_historical_price, filtered_future_prices, filtered_symbols = [], [], [], []
 		for i in range(0, len(features)):

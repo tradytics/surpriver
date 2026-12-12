@@ -5,10 +5,9 @@
 # Surpriver - Find High Moving Stocks before they Move
 Find high moving stocks before they move using anomaly detection and machine learning. Surpriver uses machine learning to look at volume + price action and infer unusual patterns which can result in big moves in stocks.
 
-> [!NOTE]
-> **Live Market Data API and MCP Server from Tradytics:** Connect Claude, ChatGPT, Cursor, or your Python and JavaScript scripts to options flow, dark pool prints, dealer gamma, stock perpetuals, prediction market odds, and company research. You can also run Surpriver directly on Tradytics split-adjusted OHLCV bars via `--data_source tradytics` (`export TRADYTICS_API_KEY="tdy_..."`).
-> - **Hosted MCP:** [`https://tradytics.com/mcp`](https://tradytics.com/docs/mcp) (Streamable HTTP + OAuth) | **Agent skill:** `npx skills add tradytics/skills`
-> - **REST API & SDKs:** `pip install tradytics` | `npm install tradytics` | [Docs](https://tradytics.com/docs) | [Starter repo](https://github.com/tradytics/options-flow-mcp-starter)
+> Stock prices come from Yahoo Finance. Previous commands with `--data_source tradytics` now use Yahoo Finance and print a notice. Remove that flag to use the default.
+>
+> Inspect an anomaly with the [Tradytics options flow API](https://tradytics.com/docs/options-flow?utm_source=github&utm_medium=readme&utm_campaign=surpriver). See the [Python examples](https://github.com/tradytics/options-flow-mcp-starter) or [connect an AI assistant](https://tradytics.com/docs/mcp).
 
 ### Files Description
 | Path | Description
@@ -29,12 +28,18 @@ You will need to install the following package to train and test the models.
 - [Tqdm](https://github.com/tqdm/tqdm)
 - [Yfinance](https://github.com/ranaroussi/yfinance)
 - [Pandas](https://pandas.pydata.org/)
-- [Scipy](https://www.scipy.org/install.html)
+- [Scipy](https://scipy.org/install/)
 - [Ta](https://github.com/bukosabino/ta)
 
-You can install all packages using the following command. Please note that the script was written using python3.
+Use Python 3.11 in a virtual environment.
 ```
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
+```
+
+Start with the nine stocks in [sample.txt](stocks/sample.txt). The larger list in `stocks.txt` is a historical universe and can include inactive symbols.
+
+```bash
+python detection_engine.py --stock_list sample.txt --data_granularity_minutes 60 --history_to_use 14 --top_n 5 --is_save_dictionary 0
 ```
 
 ## Running with Docker
@@ -43,7 +48,7 @@ You can also use docker if you know what it is and have some knowledge on how to
 - First you must build the container: `docker build . -t surpriver`
 - Then you need to copy the contents of docker-compose.yml.template to a new file called docker-compose.yml
 - Replace `<C:\\path\\to\\this\\dir>` with the directory you are working in.
-- Run the container by executing `docker-compose up -d`
+- Run the container by executing `docker compose up -d`
 - Execute any of the commands below by prepending `docker exec -it surpriver` to your command line.
 
 ### Predictions for Today
@@ -57,7 +62,7 @@ python detection_engine.py --top_n 25 --min_volume 5000 --data_granularity_minut
 This command will give you the top **25 stocks** that had the highest anomaly score in the last **14 bars** of **60 minute candles**. It will also store all the data that it used to make predictions in the **dictionaries/data_dict.npy** folder. Below is a more detailed explanation of each parameter.
 - **top_n**: The total number of most anomalous stocks you want to see.
 - **min_volume**: Filter for volume. Any stock that has an average of volume lower than this value will be ignored.
-- **data_granularity_minutes**: Data granularity to use for analysis. The available options are *1min, 5min, 15min, 30min, 60min*.
+- **data_granularity_minutes**: Data granularity to use for analysis. The available options are *1min, 5min, 10min, 15min, 30min, 60min*.
 - **history_to_use**: Historical bars to use to analyze the unusual and anomalous patterns.
 - **is_save_dictionary**: Whether to save the stock data that is used for analysis in a dictionary or not. Enabling this would save you time if you want to do some further analysis on the data.
 - **data_dictionary_path**: Dictionary path where data would be stored.
@@ -118,23 +123,19 @@ Historical volatility for Normal Stocks: **2.076**
 You can see that historical volatility for normal vs anomalous stocks is not that different. However, the difference in total absolute future change is double for anomalous stocks as compared to normal stocks. 
 
 ### Support for Crypto Currencies
-You can now specify which data source you wold like to use along with which stocks list you would like to use.
+Use Binance with the crypto symbol list.
 ```
 python detection_engine.py --top_n 25 --min_volume 500 --data_granularity_minutes 60 --history_to_use 14 --is_load_from_dictionary 0 --data_dictionary_path 'dictionaries/feature_dict.npy' --is_save_dictionary 1 --is_test 0 --future_bars 0  --data_source binance --stock_list cryptos.txt
 ```
 - **data_source**: Specifies where to get data from, current supported options are binance and yahoo_finance(default)
-- **stocks_list**: Which file in the stocks directory contains the list of tickers to analyze. Default is stocks.txt.
-### Results
-We will try to post the top 25 results for a single set of parameters every week.
-##### August 31, 2020 to September 05, 2020: https://pastebin.com/L5T2BYUx
-
+- **stock_list**: Which file in the stocks directory contains the list of tickers to analyze. Default is stocks.txt.
 ### Limitations
 The tool only finds stocks that have some unusual behavior in their price and volume action combined. It does not predict which direction the stock is going to move. That might be a feature that I'll implement in the future but for right now, you'll need to look at the charts and do your DD to figure that out.
 
 ## License
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](https://www.gnu.org/licenses/gpl-3.0)
 
-A product by [Tradytics](https://www.tradytics.com/)
+A product by [Tradytics](https://tradytics.com/)
 
 Copyright (c) 2020-present, Tradytics.com
 

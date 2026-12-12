@@ -23,7 +23,7 @@ import warnings
 warnings.filterwarnings("ignore")
 
 # Styling for plots
-plt.style.use('seaborn-white')
+plt.style.use('seaborn-v0_8-white')
 plt.rc('grid', linestyle="dotted", color='#a0a0a0')
 plt.rcParams['axes.edgecolor'] = "#04383F"
 
@@ -36,13 +36,13 @@ argParser.add_argument("--history_to_use", type=int, default = 7, help="How many
 argParser.add_argument("--is_load_from_dictionary", type=int, default = 0, help="Whether to load data from dictionary or get it from data source.")
 argParser.add_argument("--data_dictionary_path", type=str, default = "dictionaries/data_dictionary.npy", help="Data dictionary path.")
 argParser.add_argument("--is_save_dictionary", type=int, default = 1, help="Whether to save data in a dictionary.")
-argParser.add_argument("--data_granularity_minutes", type=int, default = 15, help="Minute level data granularity that you want to use. Default is 60 minute bars.")
+argParser.add_argument("--data_granularity_minutes", type=int, default = 15, help="Minute level data granularity that you want to use. Default is 15 minute bars.")
 argParser.add_argument("--is_test", type=int, default = 0, help="Whether to test the tool or just predict for future. When testing, you should set the future_bars to larger than 1.")
 argParser.add_argument("--future_bars", type=int, default = 25, help="How many bars to keep for testing purposes.")
 argParser.add_argument("--volatility_filter", type=float, default = 0.05, help="Stocks with volatility less than this value will be ignored.")
 argParser.add_argument("--output_format", type=str, default = "CLI", help="What format to use for printing/storing results. Can be CLI or JSON.")
 argParser.add_argument("--stock_list", type=str, default = "stocks.txt", help="What is the name of the file in the stocks directory which contains the stocks you wish to predict.")
-argParser.add_argument("--data_source", type=str, default = "yahoo_finance", help="The name of the data engine to use: yahoo_finance, binance, or tradytics (requires TRADYTICS_API_KEY).")
+argParser.add_argument("--data_source", type=str, default = "yahoo_finance", help="Use yahoo_finance (default) or binance.")
 
 args = argParser.parse_args()
 top_n = args.top_n
@@ -58,6 +58,11 @@ volatility_filter = args.volatility_filter
 output_format = args.output_format.upper()
 stock_list = args.stock_list
 data_source = args.data_source
+if data_source == 'tradytics':
+	print("Tradytics no longer supplies stock bars. Using Yahoo Finance instead.", file=sys.stderr)
+	data_source = 'yahoo_finance'
+if data_source not in ('yahoo_finance', 'binance'):
+	argParser.error("Use --data_source yahoo_finance or binance.")
 
 """
 Sample run:
@@ -87,9 +92,6 @@ class ArgChecker:
 			exit()
 		if not path.exists(directory_path + f'/stocks/{stock_list}'):
 			print("The stocks list file must exist in the stocks directory")
-			exit()
-		if data_source not in ['binance', 'yahoo_finance', 'tradytics']:
-			print("Data source must be a valid and supported service ('yahoo_finance', 'binance', or 'tradytics').")
 			exit()
 
 class Surpriver:
